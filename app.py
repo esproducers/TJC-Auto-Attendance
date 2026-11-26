@@ -1703,6 +1703,17 @@ class AutoAttendanceApp(ctk.CTk):
                                          fg_color="#6F42C1", hover_color="#5A32A3",
                                          command=self.on_resume_click)
         self.resume_btn.pack(side="left", padx=5)
+        # --- Tooltips for Dashboard Control Buttons ---
+        Tooltip(self.start_btn, "Start: Begins a new attendance session and activates the camera to capture attendees.")
+        
+        Tooltip(self.pause_btn, "Pause: Temporarily stops the camera from capturing attendance. The session remains active and will not end.")
+        
+        Tooltip(self.resume_btn, "Resume: \n"
+                                 "1. If PAUSED: Resumes capturing attendees and keeps previous records.\n"
+                                 "2. If NOT RUNNING/ENDED: Starts 'Part 2' of the day's session and keeps all previously captured attendees on the list.")
+        
+        Tooltip(self.end_btn, "End: Completely ends the current attendance session and saves the final records to the database.")
+        # ----------------------------------------------
 
         # Search and Manual Add/Remove Row
         m_ctrl = ctk.CTkFrame(cam_panel, fg_color="transparent")
@@ -1719,6 +1730,13 @@ class AutoAttendanceApp(ctk.CTk):
 
         self.rem_man_btn = ctk.CTkButton(m_ctrl, text="-", width=40, height=32, font=("Arial", 16, "bold"), fg_color="#DC3545", hover_color="#C82333", command=self.manual_remove_attendee)
         self.rem_man_btn.pack(side="left", padx=2)
+        # Tooltips for Manual Add/Remove buttons
+        Tooltip(self.add_man_btn, "Add Attendee (+): Manually add someone to the current session.\n"
+                                  "• Select an existing member to record their attendance.\n"
+                                  "• Use 'Add Guest' to register a visitor for this session ONLY without adding them to the main Members database.")
+                                  
+        Tooltip(self.rem_man_btn, "Remove Attendee (-): Remove a person from the current session's captured list.\n"
+                                  "This only removes their attendance for today and does NOT delete them from the main database.")
 
         self.checkin_scroll = ctk.CTkScrollableFrame(cam_panel, orientation="vertical",
                                                       height=280, fg_color="#F8F9FA")
@@ -1855,6 +1873,21 @@ class AutoAttendanceApp(ctk.CTk):
         self.bulk_excel_btn.pack(side="top", pady=2)
         self.bulk_excel_in_btn = ctk.CTkButton(self.actions_f, text="📗 Excel Import", width=160, height=36, fg_color="#DBEAFE", text_color="#3B82F6", hover_color="#BFDBFE", font=("Arial", 11, "bold"), command=self.on_bulk_excel_import)
         self.bulk_excel_in_btn.pack(side="top", pady=2)
+        # --- Tooltips for Member Management Buttons ---
+        Tooltip(self.add_member_btn, "Add Member: Add a new member to the database and save their photo for facial recognition.")
+        
+        Tooltip(self.sync_out_btn, "Sync Out: Share data info and Face Photos to other computers.\n"
+                                   "(Do 'Sync out' in member info page to share data info and Faces Photos to other computer).")
+                                   
+        Tooltip(self.sync_in_btn, "Sync In: Input data info and Face Photos from other computers.\n"
+                                  "(Do 'Sync in' in member info page to share data info and Faces Photos to other computer).")
+                                  
+        Tooltip(self.bulk_pdf_btn, "PDF Export: Select specific member(s) using the checkboxes to export their profiles to a PDF file.")
+        
+        Tooltip(self.bulk_excel_btn, "Excel Export: Bulk export all member data into an Excel file (.xlsx).")
+        
+        Tooltip(self.bulk_excel_in_btn, "Excel Import: Bulk input or update member data info from an existing Excel file.")
+        # ----------------------------------------------
         
         self.refresh_members_ui_visibility()
 
