@@ -174,15 +174,22 @@ class CheckInCard(ctk.CTkFrame):
         ci = None
         if app and img_path in app.image_cache:
             ci = app.image_cache[img_path]
-        elif img_path and os.path.exists(img_path):
-            try:
-                pil = Image.open(img_path).resize((40, 40))
-                ci = ctk.CTkImage(light_image=pil, size=(40, 40))
-                if app: app.image_cache[img_path] = ci
-            except: pass
 
         if ci:
             img_lbl.configure(image=ci, text="")
+        elif img_path and os.path.exists(img_path) and app is not None and hasattr(app, "_thumbnail_executor"):
+            def _load_thumb(lbl=img_lbl, p=img_path, a=app):
+                try:
+                    pil = Image.open(p).resize((40, 40))
+                    cimg = ctk.CTkImage(light_image=pil, size=(40, 40))
+                    a.image_cache[p] = cimg
+                    try:
+                        lbl.configure(image=cimg, text="")
+                    except Exception:
+                        pass
+                except Exception:
+                    pass
+            app._thumbnail_executor.submit(_load_thumb)
 
         # [2] Name and Code Info
         txt_f = ctk.CTkFrame(self, fg_color="transparent")
@@ -521,19 +528,26 @@ class AutoAttendanceApp(ctk.CTk):
         self.container.grid_columnconfigure(0, weight=1)
         self.container.grid_rowconfigure(0, weight=1)
 
+        
+        # Build only the Dashboard immediately. Every other page is created on first visit.
         self.frames = {}
+        self._page_initialized = set()
+        self._page_initializers = {
+            "dashboard":       self.init_dashboard,
+            "members":         self.init_members_page,
+            "logs":            self.init_logs_page,
+            "reports":         self.init_reports_page,
+            "org_chart":       self.init_org_chart_page,
+            "sql":             self.init_sql_page,
+            "image_cache":     self.init_image_cache_page,
+            "settings":        self.init_settings_page,
+            "annually_report": self.init_annually_report_page,
+            "reu_report":      self.init_reu_report_page,
+            "master_data":     self.init_master_data_page,
+        }
         self.init_dashboard()
-        self.init_members_page()
-        self.init_logs_page()
-        self.init_reports_page()
-        self.init_org_chart_page()
-        self.init_sql_page()
-        self.init_image_cache_page()
-        self.init_settings_page()
-        self.init_annually_report_page()
-        self.init_reu_report_page()
-        self.init_master_data_page()
-        self.check_auto_periodical_reports()
+        self._page_initialized.add("dashboard")
+        self.after(4000, self.check_auto_periodical_reports)
 
 
         self.show_frame("dashboard")
@@ -1412,13 +1426,22 @@ class AutoAttendanceApp(ctk.CTk):
             messagebox.showwarning("Restricted", "Admin login required to access this page.")
             return
 
+        # Lazy-init the page on first visit
+        if page_id not in self._page_initialized:
+            initializer = self._page_initializers.get(page_id)
+            if initializer is not None:
+                try:
+                    initializer()
+                except Exception as exc:
+                    print(f"[PAGE INIT ERROR] {page_id}: {exc}")
+            self._page_initialized.add(page_id)
+
         frame = self.frames.get(page_id)
         if frame:
             frame.grid(row=0, column=0, sticky="nsew")
             frame.tkraise()
             self.page_title.configure(text=page_id.replace("_", " ").title())
-            
-            # Update nav button styles
+
             for key, btn in self.nav_buttons.items():
                 if key == page_id:
                     btn.configure(fg_color="#F0F2F5", text_color="#007BFF")
@@ -1537,7 +1560,7 @@ class AutoAttendanceApp(ctk.CTk):
                                        text_color="white", font=("Arial", 15))
         self.cam_label.pack(side="left")
 
-        # Camera Selection Section (moved from sidebar)
+        # Camera Selection Section
         self.cam_section = ctk.CTkFrame(top_cam_f, fg_color="#F8F9FA", corner_radius=8)
         self.cam_section.pack(side="left", padx=(15, 0), fill="both", expand=True)
 
@@ -1578,12 +1601,11 @@ class AutoAttendanceApp(ctk.CTk):
         self.bright_switch.pack(anchor="w", pady=(10, 2))
         Tooltip(self.bright_switch, "Wide Dynamic Range (WDR): lifts dark faces under harsh doorway backlight while preserving rich, natural clear colors (like phone camera HDR)")
 
-        # Manual Adjustment Controls for Bright Light WDR Mode (Gain, Contrast, Saturation, White Balance)
+        # Manual Adjustment Controls
         saved_params = self.settings.get("bright_light_params", {"gain": 1.0, "contrast": 1.0, "saturation": 1.0, "white_balance": 0.0})
         
         self.bright_adjust_frame = ctk.CTkFrame(cam_inner, fg_color="#F8FAFC", corner_radius=8, border_width=1, border_color="#E2E8F0")
         
-        # Header with Reset button
         hdr_f = ctk.CTkFrame(self.bright_adjust_frame, fg_color="transparent")
         hdr_f.pack(fill="x", padx=8, pady=(6, 2))
         ctk.CTkLabel(hdr_f, text="🎛️ Manual Bright Light Settings", font=("Arial", 10, "bold"), text_color="#334155").pack(side="left")
@@ -1730,6 +1752,10 @@ class AutoAttendanceApp(ctk.CTk):
     def init_members_page(self):
         f = ctk.CTkFrame(self.container, fg_color="#F8F9FA", corner_radius=10)
         self.frames["members"] = f
+        self._member_page_offset = 0
+        self._member_page_size   = 10
+        self._member_total       = 0
+        self._member_search_text = ""
 
         header_frame = ctk.CTkFrame(f, fg_color="transparent")
         header_frame.pack(fill="x", padx=20, pady=(20, 10))
@@ -1789,13 +1815,13 @@ class AutoAttendanceApp(ctk.CTk):
         ctk.CTkLabel(s_i_f, text="SEARCH NAME / ID", font=("Arial", 10, "bold"), text_color="#9CA3AF").pack(anchor="w")
         self.member_search = ctk.CTkEntry(s_i_f, width=180, placeholder_text="e.g. John or SK-001")
         self.member_search.pack()
-        self.member_search.bind("<Return>", lambda _: self.refresh_member_table())
+        self.member_search.bind("<Return>", lambda _: self.refresh_member_table(reset=True))
 
         # Type Dropdown
         s_t_f = ctk.CTkFrame(filter_f, fg_color="transparent")
         s_t_f.pack(side="left", padx=10)
         ctk.CTkLabel(s_t_f, text="TYPE", font=("Arial", 10, "bold"), text_color="#9CA3AF").pack(anchor="w")
-        self.member_type_filter = ctk.CTkComboBox(s_t_f, values=["All", "Area Member", "Other Area Member", "Truth Seeker"], width=130, command=lambda _: self.refresh_member_table())
+        self.member_type_filter = ctk.CTkComboBox(s_t_f, values=["All", "Area Member", "Other Area Member", "Truth Seeker"], width=130, command=lambda _: self.refresh_member_table(reset=True))
         self.member_type_filter.pack()
 
         # Area Filter
@@ -1804,13 +1830,13 @@ class AutoAttendanceApp(ctk.CTk):
         ctk.CTkLabel(s_a_f, text="AREA", font=("Arial", 10, "bold"), text_color="#9CA3AF").pack(anchor="w")
         self.member_area_filter = ctk.CTkEntry(s_a_f, width=130, placeholder_text="e.g. Skudai")
         self.member_area_filter.pack()
-        self.member_area_filter.bind("<Return>", lambda _: self.refresh_member_table())
+        self.member_area_filter.bind("<Return>", command=lambda _: self.refresh_member_table(reset=True))
 
         # Status Filter
         s_st_f = ctk.CTkFrame(filter_f, fg_color="transparent")
         s_st_f.pack(side="left", padx=10)
         ctk.CTkLabel(s_st_f, text="STATUS", font=("Arial", 10, "bold"), text_color="#9CA3AF").pack(anchor="w")
-        self.member_status_filter = ctk.CTkComboBox(s_st_f, values=["Active Only", "Disabled Only", "All Members"], width=130, command=lambda _: self.refresh_member_table())
+        self.member_status_filter = ctk.CTkComboBox(s_st_f, values=["Active Only", "Disabled Only", "All Members"], width=130, command=lambda _: self.refresh_member_table(reset=True))
         self.member_status_filter.pack()
 
         # Search Button
@@ -1864,59 +1890,88 @@ class AutoAttendanceApp(ctk.CTk):
         val = self.member_select_all_var.get()
         for var in self.member_checkboxes.values():
             var.set(val)
+   
+    def _on_member_search(self, event=None):
+        self._member_search_text = self.member_search.get().strip()
+        self.refresh_member_table(reset=True)
 
-    def refresh_member_table(self):
-        for w in self.member_scroll.winfo_children():
-            w.destroy()
-        
-        self.member_checkboxes = {}
-        
-        q_name   = self.member_search.get().strip().lower()
-        q_type   = self.member_type_filter.get()
-        q_area   = self.member_area_filter.get().strip().lower()
-        q_status = getattr(self, "member_status_filter", None)
-        q_status = q_status.get() if q_status else "Active Only"
+    def _update_member_footer(self):
+        """Show or hide the Load More button + row count."""
+        if not hasattr(self, "member_load_more_btn"):
+            self.member_load_more_btn = ctk.CTkButton(
+                self.member_scroll.master, text="Load more",
+                width=200, height=36,
+                fg_color="#007BFF", hover_color="#0069D9",
+                command=lambda: self.refresh_member_table(reset=False))
+            self.member_count_lbl = ctk.CTkLabel(
+                self.member_scroll.master, text="",
+                font=("Arial", 11), text_color="#6B7280")
 
-        conn  = sqlite3.connect("database/attendance.db")
-        query = "SELECT member_code, name, type, age_category, area, image_path, title, is_disabled, disable_remark FROM members WHERE 1=1"
-        params = []
-        
-        if q_status == "Active Only":
-            query += " AND (is_disabled = 0 OR is_disabled IS NULL)"
-        elif q_status == "Disabled Only":
-            query += " AND is_disabled = 1"
+        shown = min(self._member_page_offset, self._member_total)
+        self.member_count_lbl.configure(text=f"{shown} / {self._member_total} members")
+        self.member_count_lbl.pack(pady=(4, 2))
 
-        if q_name:
-            query += " AND (LOWER(name) LIKE ? OR LOWER(member_code) LIKE ?)"
-            params.append(f"%{q_name}%"); params.append(f"%{q_name}%")
-        if q_type != "All":
-            query += " AND type = ?"
-            params.append(q_type)
-        if q_area:
-            query += " AND LOWER(area) LIKE ?"
-            params.append(f"%{q_area}%")
-            
-        query += " ORDER BY member_code DESC"
-        df = pd.read_sql(query, conn, params=params)
+        if self._member_page_offset < self._member_total:
+            self.member_load_more_btn.configure(
+                text=f"Load more  ({shown}/{self._member_total})",
+                state="normal")
+            self.member_load_more_btn.pack(pady=8)
+        else:
+            self.member_load_more_btn.pack_forget()
 
-        # Count active stats for top cards
-        active_counts = conn.execute("""
-            SELECT 
-                COUNT(*) as total,
-                SUM(CASE WHEN LOWER(type) = 'area member' THEN 1 ELSE 0 END) as area_m,
-                SUM(CASE WHEN LOWER(type) = 'other area member' THEN 1 ELSE 0 END) as oth_m,
-                SUM(CASE WHEN LOWER(type) = 'truth seeker' THEN 1 ELSE 0 END) as ts
-            FROM members WHERE (is_disabled = 0 OR is_disabled IS NULL)
-        """).fetchone()
-        conn.close()
+    def refresh_member_table(self, reset=False):
+        """Paginated member list. 10 rows per page, incremental Load More."""
+        if reset:
+            self._member_page_offset = 0
+            for w in self.member_scroll.winfo_children():
+                w.destroy()
+            self.member_checkboxes = {}
 
-        self.member_stats_labels["Total DB Count"].configure(text=str(active_counts[0] or 0))
-        self.member_stats_labels["Area Member"].configure(text=str(active_counts[1] or 0))
-        self.member_stats_labels["Other Area Member"].configure(text=str(active_counts[2] or 0))
-        self.member_stats_labels["Truth Seeker"].configure(text=str(active_counts[3] or 0))
+        # Pick up the current search text from the entry widget
+        try:
+            self._member_search_text = self.member_search.get().strip()
+        except Exception:
+            self._member_search_text = ""
+
+        # --- Summary stats (small query, fine to run on UI thread) ---
+        try:
+            conn = sqlite3.connect("database/attendance.db", timeout=10)
+            active_counts = conn.execute("""
+                SELECT
+                    COUNT(*) as total,
+                    SUM(CASE WHEN LOWER(type) = 'area member' THEN 1 ELSE 0 END) as area_m,
+                    SUM(CASE WHEN LOWER(type) = 'other area member' THEN 1 ELSE 0 END) as oth_m,
+                    SUM(CASE WHEN LOWER(type) = 'truth seeker' THEN 1 ELSE 0 END) as ts
+                FROM members WHERE (is_disabled = 0 OR is_disabled IS NULL)
+            """).fetchone()
+            conn.close()
+            self.member_stats_labels["Total DB Count"].configure(text=str(active_counts[0] or 0))
+            self.member_stats_labels["Area Member"].configure(text=str(active_counts[1] or 0))
+            self.member_stats_labels["Other Area Member"].configure(text=str(active_counts[2] or 0))
+            self.member_stats_labels["Truth Seeker"].configure(text=str(active_counts[3] or 0))
+        except Exception as e:
+            print(f"[MEMBERS] stats error: {e}")
+
+        # --- Paginated slice + total ---
+        try:
+            df = self.backend.get_members_paginated(
+                search=self._member_search_text,
+                offset=self._member_page_offset,
+                limit=self._member_page_size,
+                show_disabled=self.is_admin)
+            self._member_total = self.backend.get_members_total(
+                search=self._member_search_text,
+                show_disabled=self.is_admin)
+        except Exception as e:
+            print(f"[MEMBERS] page error: {e}")
+            df = pd.DataFrame()
+            self._member_total = 0
 
         if df.empty:
-            ctk.CTkLabel(self.member_scroll, text="No members found matching filter.", font=("Arial", 13), text_color="gray").pack(pady=40)
+            ctk.CTkLabel(self.member_scroll,
+                         text="No members found matching filter.",
+                         font=("Arial", 13), text_color="gray").pack(pady=40)
+            self._update_member_footer()
             return
 
         for _, row_data in df.iterrows():
@@ -1937,20 +1992,17 @@ class AutoAttendanceApp(ctk.CTk):
             row.grid_columnconfigure(2, weight=3); row.grid_columnconfigure(3, minsize=100)
             row.grid_columnconfigure(4, minsize=120); row.grid_columnconfigure(5, minsize=160)
 
-            # Checkbox
-            cb_var = tk.BooleanVar(value=False); self.member_checkboxes[code] = cb_var
+            cb_var = tk.BooleanVar(value=False)
+            self.member_checkboxes[code] = cb_var
             ctk.CTkCheckBox(row, text="", variable=cb_var, width=20).grid(row=0, column=0, padx=(10, 0))
 
-            # Photo
             img_lbl = ctk.CTkLabel(row, text="👤", width=60, height=60, fg_color="#E5E7EB" if is_dis else "#F3F4F6", corner_radius=30)
             img_lbl.grid(row=0, column=1, padx=10, pady=10)
             real_img_p = resolve_member_photo_path(code, img_p)
             self._load_thumbnail_async(real_img_p, 60, img_lbl)
 
-            # Name & ID
             info_f = ctk.CTkFrame(row, fg_color="transparent")
             info_f.grid(row=0, column=2, sticky="w", padx=10)
-            
             display_name = f"{title} {name}" if title else name
             if is_dis:
                 ctk.CTkLabel(info_f, text=f"{display_name}  (DISABLED)", font=("Arial", 15, "bold"), text_color="#EF4444").pack(anchor="w")
@@ -1960,18 +2012,14 @@ class AutoAttendanceApp(ctk.CTk):
                 ctk.CTkLabel(info_f, text=display_name, font=("Arial", 15, "bold"), text_color="#1F2937").pack(anchor="w")
                 ctk.CTkLabel(info_f, text=f"ID: {code}  |  Age: {age or '--'}  |  Title: {title or '--'}", font=("Arial", 11), text_color="#6B7280").pack(anchor="w")
 
-            # Type
             badge_color = "#EBF5FF" if m_type == "Member" else "#F0FDFA"
             badge_txt = "#2563EB" if m_type == "Member" else "#059669"
             ctk.CTkLabel(row, text=m_type, font=("Arial", 10, "bold"), fg_color=badge_color, text_color=badge_txt, corner_radius=10, width=90, height=26).grid(row=0, column=3, padx=10)
 
-            # Area
             ctk.CTkLabel(row, text=area or "Unknown", font=("Arial", 12), text_color="#4B5563").grid(row=0, column=4, padx=10)
 
-            # Actions
             act_f = ctk.CTkFrame(row, fg_color="transparent")
             act_f.grid(row=0, column=5, sticky="e", padx=5)
-            
             if self.is_admin:
                 btn_edit = ctk.CTkButton(act_f, text="✎", width=30, height=30, fg_color="transparent", text_color="#10B981", hover_color="#D1FAE5", font=("Arial", 14), command=lambda c=code: self.on_edit_member(c))
                 btn_edit.pack(side="left", padx=1)
@@ -1989,7 +2037,7 @@ class AutoAttendanceApp(ctk.CTk):
                 btn_pdf = ctk.CTkButton(act_f, text="📕", width=30, height=30, fg_color="transparent", text_color="#EF4444", hover_color="#FEE2E2", font=("Arial", 14), command=lambda c=code: self.on_individual_member_export("pdf", c))
                 btn_pdf.pack(side="left", padx=1)
                 Tooltip(btn_pdf, "Export Member Profile")
-    
+
                 btn_del = ctk.CTkButton(act_f, text="🗑", width=30, height=30, fg_color="transparent", text_color="#9CA3AF", hover_color="#F3F4F6", font=("Arial", 14), command=lambda c=code: self.on_delete_member(c))
                 btn_del.pack(side="left", padx=1)
                 Tooltip(btn_del, "Permanently Delete Member")
@@ -1997,6 +2045,10 @@ class AutoAttendanceApp(ctk.CTk):
                 ctk.CTkLabel(act_f, text="[Admin only]", font=("Arial", 10), text_color="gray").pack(side="left", padx=10)
 
             ctk.CTkFrame(self.member_scroll, height=1, fg_color="#F3F4F6").pack(fill="x", padx=10)
+
+        # Advance offset by rows actually rendered
+        self._member_page_offset += len(df)
+        self._update_member_footer()
 
     # ── Attendance Logs ───────────────────────────────────────────────────────
 
@@ -2178,6 +2230,8 @@ class AutoAttendanceApp(ctk.CTk):
     def init_reports_page(self):
         f = ctk.CTkFrame(self.container, fg_color="#F8F9FA", corner_radius=10)
         self.frames["reports"] = f
+        self._reports_offset = 0
+        self._reports_page_size = 10
 
         header_frame = ctk.CTkFrame(f, fg_color="transparent")
         header_frame.pack(fill="x", padx=20, pady=(20, 10))
@@ -2848,6 +2902,8 @@ class AutoAttendanceApp(ctk.CTk):
     def init_annually_report_page(self):
         f = ctk.CTkFrame(self.container, fg_color="#F8F9FA", corner_radius=10)
         self.frames["annually_report"] = f
+        self._reports_offset = 0
+        self._reports_page_size = 10
         
         header = ctk.CTkFrame(f, fg_color="transparent")
         header.pack(fill="x", padx=30, pady=(30, 20))
@@ -3041,6 +3097,8 @@ class AutoAttendanceApp(ctk.CTk):
     def init_org_chart_page(self):
         f = ctk.CTkFrame(self.container, fg_color="#F8F9FA", corner_radius=10)
         self.frames["org_chart"] = f
+        self._reports_offset = 0
+        self._reports_page_size = 10
 
         header_frame = ctk.CTkFrame(f, fg_color="transparent")
         header_frame.pack(fill="x", padx=20, pady=(20, 10))
@@ -4432,20 +4490,6 @@ class AutoAttendanceApp(ctk.CTk):
             except Exception as e:
                 messagebox.showerror("Error", f"Failed to clear history: {e}")
 
-    # ── Navigation ────────────────────────────────────────────────────────────
-
-    def show_frame(self, name):
-        for f in self.frames.values():
-            f.grid_forget()
-        self.frames[name].grid(row=0, column=0, sticky="nsew")
-        self.page_title.configure(text=name.replace("_", " ").title())
-        for k, btn in self.nav_buttons.items():
-            btn.configure(fg_color="#007BFF" if k == name else "transparent",
-                          text_color="white" if k == name else "#333")
-        if   name == "dashboard": self.refresh_stats()
-        elif name == "logs":      self.refresh_logs_table()
-        elif name == "reports":   self.refresh_sessions_summary()
-        elif name == "org_chart": self.refresh_org_chart_table()
 
     # ── Dashboard Stats ───────────────────────────────────────────────────────
 
@@ -5764,7 +5808,7 @@ class AutoAttendanceApp(ctk.CTk):
 
                 ctk.CTkLabel(row, text=f"{name} ({code})", font=("Arial", 12, "bold")).pack(side="left", padx=12)
                 ctk.CTkLabel(row, text=mtype, font=("Arial", 10), text_color="gray").pack(side="left", padx=10)
-                
+                CheckInCard.__init__
                 def select(c=code):
                     callback(c)
                     dialog.destroy()
@@ -6411,6 +6455,8 @@ class AutoAttendanceApp(ctk.CTk):
     def init_reu_report_page(self):
         f = ctk.CTkFrame(self.container, fg_color="#F8F9FA", corner_radius=10)
         self.frames["reu_report"] = f
+        self._reports_offset = 0
+        self._reports_page_size = 10
 
         header_frame = ctk.CTkFrame(f, fg_color="transparent")
         header_frame.pack(fill="x", padx=20, pady=(20, 10))
