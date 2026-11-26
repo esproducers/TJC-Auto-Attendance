@@ -1861,7 +1861,8 @@ class AutoAttendanceApp(ctk.CTk):
         ctk.CTkButton(filter_f, text="🔍  Search", width=100, height=36, fg_color="#007BFF", hover_color="#0069D9", font=("Arial", 12, "bold"), command=self.refresh_member_table).pack(side="left", padx=10, pady=(15, 0))
 
         # Add Member Button
-        ctk.CTkButton(filter_f, text="+ Add Member", width=120, height=36, fg_color="#10B981", hover_color="#059669", font=("Arial", 12, "bold"), command=self.add_member_popup).pack(side="left", padx=10, pady=(15, 0))
+        self.add_member_btn = ctk.CTkButton(filter_f, text="+ Add Member", width=120, height=36, fg_color="#10B981", hover_color="#059669", font=("Arial", 12, "bold"), command=self.add_member_popup)
+        self.add_member_btn.pack(side="left", padx=10, pady=(15, 0))
 
         # Global Actions (Export)
         self.actions_f = ctk.CTkFrame(toolbar, fg_color="transparent")
@@ -1869,27 +1870,23 @@ class AutoAttendanceApp(ctk.CTk):
         
         self.bulk_pdf_btn = ctk.CTkButton(self.actions_f, text="📕 PDF Export", width=160, height=36, fg_color="#FEE2E2", text_color="#EF4444", hover_color="#FCA5A5", font=("Arial", 11, "bold"), command=lambda: self.on_bulk_member_export("pdf"))
         self.bulk_pdf_btn.pack(side="top", pady=2)
+        
         self.bulk_excel_btn = ctk.CTkButton(self.actions_f, text="📗 Excel Export", width=160, height=36, fg_color="#D1FAE5", text_color="#10B981", hover_color="#A7F3D0", font=("Arial", 11, "bold"), command=lambda: self.on_bulk_member_export("excel"))
         self.bulk_excel_btn.pack(side="top", pady=2)
+        
         self.bulk_excel_in_btn = ctk.CTkButton(self.actions_f, text="📗 Excel Import", width=160, height=36, fg_color="#DBEAFE", text_color="#3B82F6", hover_color="#BFDBFE", font=("Arial", 11, "bold"), command=self.on_bulk_excel_import)
         self.bulk_excel_in_btn.pack(side="top", pady=2)
+
         # --- Tooltips for Member Management Buttons ---
         Tooltip(self.add_member_btn, "Add Member: Add a new member to the database and save their photo for facial recognition.")
-        
-        Tooltip(self.sync_out_btn, "Sync Out: Share data info and Face Photos to other computers.\n"
-                                   "(Do 'Sync out' in member info page to share data info and Faces Photos to other computer).")
-                                   
-        Tooltip(self.sync_in_btn, "Sync In: Input data info and Face Photos from other computers.\n"
-                                  "(Do 'Sync in' in member info page to share data info and Faces Photos to other computer).")
-                                  
+        Tooltip(self.sync_out_btn, "Sync Out: Share data info and Face Photos to other computers.\n(Do 'Sync out' in member info page to share data info and Faces Photos to other computer).")
+        Tooltip(self.sync_in_btn, "Sync In: Input data info and Face Photos from other computers.\n(Do 'Sync in' in member info page to share data info and Faces Photos to other computer).")
         Tooltip(self.bulk_pdf_btn, "PDF Export: Select specific member(s) using the checkboxes to export their profiles to a PDF file.")
-        
         Tooltip(self.bulk_excel_btn, "Excel Export: Bulk export all member data into an Excel file (.xlsx).")
-        
         Tooltip(self.bulk_excel_in_btn, "Excel Import: Bulk input or update member data info from an existing Excel file.")
         # ----------------------------------------------
-        
-        self.refresh_members_ui_visibility()
+
+        self.refresh_members_ui_visibility()    
 
         # Table Section
         table_container = ctk.CTkFrame(f, fg_color="#FFFFFF", border_width=1, border_color="#E5E7EB", corner_radius=8)
