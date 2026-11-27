@@ -1708,9 +1708,7 @@ class AutoAttendanceApp(ctk.CTk):
         
         Tooltip(self.pause_btn, "Pause: Temporarily stops the camera from capturing attendance. The session remains active and will not end.")
         
-        Tooltip(self.resume_btn, "Resume: \n"
-                                 "1. If PAUSED: Resumes capturing attendees and keeps previous records.\n"
-                                 "2. If NOT RUNNING/ENDED: Starts 'Part 2' of the day's session and keeps all previously captured attendees on the list.")
+        Tooltip(self.resume_btn, "Resume: Starts 'Part 2' of the day's session and keeps all previously captured attendees on the list.")
         
         Tooltip(self.end_btn, "End: Completely ends the current attendance session and saves the final records to the database.")
         # ----------------------------------------------
