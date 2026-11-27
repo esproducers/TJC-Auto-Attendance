@@ -475,9 +475,11 @@ class InsightFaceAttendance:
             clauses, params = [], []
             if search:
                 clauses.append("(LOWER(name) LIKE LOWER(?) OR member_code LIKE ? OR phone LIKE ?)")
-                like = f"%{search}%"; params.extend([like, like, like])
+                like = f"%{search}%"
+                params.extend([like, like, like])
             if not show_disabled:
                 clauses.append("(is_disabled = 0 OR is_disabled IS NULL)")
+            
             where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
             q = f"SELECT * FROM members {where} ORDER BY member_code ASC LIMIT ? OFFSET ?"
             params.extend([limit, offset])

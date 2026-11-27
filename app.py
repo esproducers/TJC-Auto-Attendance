@@ -1834,6 +1834,7 @@ class AutoAttendanceApp(ctk.CTk):
         self.member_search = ctk.CTkEntry(s_i_f, width=180, placeholder_text="e.g. John or SK-001")
         self.member_search.pack()
         self.member_search.bind("<Return>", lambda _: self.refresh_member_table(reset=True))
+        self.member_search.bind("<KeyRelease>", lambda e: self.refresh_member_table(reset=True)) # <--- ADD THIS
 
         # Type Dropdown
         s_t_f = ctk.CTkFrame(filter_f, fg_color="transparent")
@@ -1858,8 +1859,8 @@ class AutoAttendanceApp(ctk.CTk):
         self.member_status_filter.pack()
 
         # Search Button
-        ctk.CTkButton(filter_f, text="🔍  Search", width=100, height=36, fg_color="#007BFF", hover_color="#0069D9", font=("Arial", 12, "bold"), command=self.refresh_member_table).pack(side="left", padx=10, pady=(15, 0))
-
+        ctk.CTkButton(filter_f, text="🔍  Search", width=100, height=36, fg_color="#007BFF", hover_color="#0069D9", font=("Arial", 12, "bold"), command=lambda: self.refresh_member_table(reset=True)).pack(side="left", padx=10, pady=(15, 0))
+        
         # Add Member Button
         self.add_member_btn = ctk.CTkButton(filter_f, text="+ Add Member", width=120, height=36, fg_color="#10B981", hover_color="#059669", font=("Arial", 12, "bold"), command=self.add_member_popup)
         self.add_member_btn.pack(side="left", padx=10, pady=(15, 0))
@@ -5290,11 +5291,7 @@ class AutoAttendanceApp(ctk.CTk):
         img_lbl = ctk.CTkLabel(img_f, text="👤", font=("Arial", 16))
         img_lbl.pack(expand=True)
         if img_path and os.path.exists(img_path):
-            try:
-                pil = Image.open(img_path).resize((40, 40))
-                ci = ctk.CTkImage(light_image=pil, size=(40, 40))
-                img_lbl.configure(image=ci, text="")
-            except: pass
+            self._load_thumbnail_async(img_path, 40, img_lbl)
 
         # [2] Name and Code Info
         txt_f = ctk.CTkFrame(card, fg_color="transparent")
