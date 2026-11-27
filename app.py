@@ -4945,6 +4945,7 @@ class AutoAttendanceApp(ctk.CTk):
         dialog.title("Manual Add Attendees")
         dialog.geometry("500x600")
         dialog.attributes("-topmost", True)
+        dialog.grab_set()
 
         ctk.CTkLabel(dialog, text="Select Members to Add:", font=("Arial", 16, "bold"), text_color="#1F2937").pack(pady=(15, 5))
         
@@ -4967,16 +4968,24 @@ class AutoAttendanceApp(ctk.CTk):
         bottom_bar = ctk.CTkFrame(dialog, fg_color="transparent")
         bottom_bar.pack(fill="x", padx=20, pady=(5, 15))
 
-        item_checkboxes = {} # member_code -> (BooleanVar, name, type)
+        item_checkboxes = {} # Tracks currently visible checkboxes
+        
+        # ⬇️ NEW: This dictionary remembers your selections even when you search!
+        selected_members = {} 
 
         def update_batch_btn_text():
-            count = sum(1 for var, _, _ in item_checkboxes.values() if var.get())
+            # Now counts from the memory bank, not just the visible screen
+            count = len(selected_members)
             add_batch_btn.configure(text=f"➕ Add Selected Members ({count})")
 
         def toggle_select_all():
             val = select_all_var.get()
-            for var, _, _ in item_checkboxes.values():
+            for code, (var, n, t) in item_checkboxes.items():
                 var.set(val)
+                if val:
+                    selected_members[code] = (n, t)
+                else:
+                    selected_members.pop(code, None)
             update_batch_btn_text()
 
         select_all_cb = ctk.CTkCheckBox(top_ctrl, text="Select All", variable=select_all_var, font=("Arial", 11, "bold"), command=toggle_select_all)
@@ -5032,9 +5041,20 @@ class AutoAttendanceApp(ctk.CTk):
                 item_f = ctk.CTkFrame(list_f, fg_color="#FFFFFF", height=50, corner_radius=6, border_width=1, border_color="#E5E7EB")
                 item_f.pack(fill="x", pady=2)
                 item_f.pack_propagate(False)
-                cb_var = tk.BooleanVar(value=False)
+                
+                # ⬇️ NEW: Restore the checkbox state if it was previously selected
+                is_selected = code in selected_members
+                cb_var = tk.BooleanVar(value=is_selected)
                 item_checkboxes[code] = (cb_var, name, mtype)
-                cb = ctk.CTkCheckBox(item_f, text="", variable=cb_var, width=20, command=update_batch_btn_text)
+                
+                def on_cb_toggle(c=code, v=cb_var, n=name, t=mtype):
+                    if v.get():
+                        selected_members[c] = (n, t)
+                    else:
+                        selected_members.pop(c, None)
+                    update_batch_btn_text()
+
+                cb = ctk.CTkCheckBox(item_f, text="", variable=cb_var, width=20, command=on_cb_toggle)
                 cb.pack(side="left", padx=(10, 4))
                 photo_lbl = ctk.CTkLabel(item_f, text="👤", font=("Arial", 18), width=36)
                 photo_lbl.pack(side="left", padx=(0, 6))
@@ -5056,13 +5076,13 @@ class AutoAttendanceApp(ctk.CTk):
             update_batch_btn_text()
 
         def add_batch_selected():
-            selected = [(code, n, t) for code, (var, n, t) in item_checkboxes.items() if var.get()]
-            if not selected:
+            # ⬇️ NEW: Takes from the memory bank
+            if not selected_members:
                 messagebox.showwarning("No Selection", "Please select at least one member using the checkboxes.", parent=dialog)
                 return
             
             added_count = 0
-            for code, n, t in selected:
+            for code, (n, t) in list(selected_members.items()):
                 ok = self.do_manual_mark(code, n, t, refresh=False)
                 if ok: added_count += 1
 
@@ -5070,6 +5090,10 @@ class AutoAttendanceApp(ctk.CTk):
             if added_count:
                 self.refresh_stats()
                 self.refresh_captured_attendees_list()
+            
+            # ⬇️ NEW: Clear the memory bank after adding
+            selected_members.clear() 
+            
             messagebox.showinfo("Success", f"Successfully added {added_count} member(s) to attendance!", parent=dialog)
             populate_list()
 
