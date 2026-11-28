@@ -1323,7 +1323,7 @@ class AutoAttendanceApp(ctk.CTk):
                 self.refresh_sidebar_visibility()
                 self.refresh_members_ui_visibility()
                 self.show_frame("dashboard")
-                self.refresh_member_table()
+                self.refresh_member_table(reset=True)
                 self.refresh_logs_table()
         else:
             self.show_login_popup()
@@ -1354,7 +1354,7 @@ class AutoAttendanceApp(ctk.CTk):
                 self.is_admin = True
                 self.refresh_sidebar_visibility()
                 self.refresh_members_ui_visibility()
-                self.refresh_member_table()
+                self.refresh_member_table(reset=True) 
                 self.refresh_logs_table()
                 dialog.destroy()
                 messagebox.showinfo("Success", "Welcome back, Admin!")
@@ -1913,7 +1913,7 @@ class AutoAttendanceApp(ctk.CTk):
         self.member_scroll = ctk.CTkScrollableFrame(table_container, fg_color="transparent")
         self.member_scroll.pack(fill="both", expand=True, padx=5, pady=5)
         self.member_checkboxes = {}
-        self.refresh_member_table()
+        self.refresh_member_table(reset=True)
 
     def toggle_member_select_all(self):
         val = self.member_select_all_var.get()
